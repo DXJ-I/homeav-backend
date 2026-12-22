@@ -23,7 +23,7 @@ def test_download_job_api_is_mounted_with_auth_and_provider_adapters(monkeypatch
     import download_jobs
     import providers
 
-    paths = {route.path for route in app_main.app.routes}
+    paths = set(app_main.app.openapi()["paths"])
     assert "/api/v1/providers/download-jobs" in paths
     assert "/api/v1/providers/download-jobs/{media_id}" in paths
     assert "/api/v1/providers/download-jobs/{job_id}/file" in paths
