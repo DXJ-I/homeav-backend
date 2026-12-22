@@ -57,3 +57,24 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # Starts the published image exactly as a new user would: pull with Compose, no registry login.
+  try-compose:
+    needs: publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuses to start without secrets
+        run: |
+          cp .env.example .env
+          ! docker compose config --quiet
+      - name: Pull and start
+        run: |
+          sed -i "s/^HOMEAV_AUTH_SECRET=$/HOMEAV_AUTH_SECRET=$(openssl rand -hex 32)/; s/^REDIS_PASSWORD=$/REDIS_PASSWORD=$(openssl rand -hex 32)/" .env
+          docker compose pull --quiet
+          docker compose up -d --wait --wait-timeout 90
+          curl --fail --silent --show-error http://localhost:8000/healthz
+          curl --fail --silent --show-error http://localhost:8000/readyz
+      - if: failure()
+        run: docker compose logs
