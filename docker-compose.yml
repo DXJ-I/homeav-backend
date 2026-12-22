@@ -1,0 +1,73 @@
+# HomeAV backend for the Apple TV and iPhone/iPad apps + Redis ticket store.
+# Run from this folder:  docker compose up -d
+# To build from source instead of pulling, see docker-compose.build.yml.
+
+name: homeav
+
+services:
+  backend:
+    image: ghcr.io/dxj-i/homeav-backend:${HOMEAV_VERSION:-latest}
+    restart: unless-stopped
+    environment:
+      HOMEAV_ENV: ${HOMEAV_ENV:-production}
+      HOMEAV_AUTH_SECRET: ${HOMEAV_AUTH_SECRET:?Set HOMEAV_AUTH_SECRET in .env}
+      HOMEAV_AUTH_DB_PATH: /data/homeav-auth.sqlite3
+      HOMEAV_ALLOW_REGISTRATION: ${HOMEAV_ALLOW_REGISTRATION:-true}
+      HOMEAV_MAX_PROFILES: ${HOMEAV_MAX_PROFILES:-6}
+      HOMEAV_DOWNLOAD_JOBS_DB: /data/download-jobs.sqlite3
+      HOMEAV_DOWNLOAD_DIR: /data/downloads
+      HOMEAV_MAX_DOWNLOAD_JOB_BYTES: ${HOMEAV_MAX_DOWNLOAD_JOB_BYTES:-53687091200}
+      HOMEAV_MAX_ACTIVE_DOWNLOAD_JOBS_PER_USER: ${HOMEAV_MAX_ACTIVE_DOWNLOAD_JOBS_PER_USER:-3}
+      HOMEAV_REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0
+      JELLYFIN_BASE_URL: ${JELLYFIN_BASE_URL:-}
+      JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:-}
+      NAVIDROME_BASE_URL: ${NAVIDROME_BASE_URL:-}
+      NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-}
+      NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
+      SEERR_BASE_URL: ${SEERR_BASE_URL:-}
+      SEERR_API_KEY: ${SEERR_API_KEY:-}
+      JELLYFIN_USER_ID: ${JELLYFIN_USER_ID:-}
+      HOMEAV_MAX_STREAMING_BITRATE: ${HOMEAV_MAX_STREAMING_BITRATE:-120000000}
+      HOMEAV_DIRECT_PLAY: ${HOMEAV_DIRECT_PLAY:-true}
+      HOMEAV_PLAYBACK_TTL_SECONDS: ${HOMEAV_PLAYBACK_TTL_SECONDS:-21600}
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
+      JELLYFIN_USERNAME: ${JELLYFIN_USERNAME:-}
+      JELLYFIN_PASSWORD: ${JELLYFIN_PASSWORD:-}
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
+      SEERR_URL: ${SEERR_URL:-}
+      # Optional: only for calling AudioMuse-AI directly. Not needed when Navidrome is connected to it.
+      AUDIOMUSE_URL: ${AUDIOMUSE_URL:-}
+      AUDIOMUSE_API_TOKEN: ${AUDIOMUSE_API_TOKEN:-}
+      HOMEAV_AUDIOMUSE_MODE: ${HOMEAV_AUDIOMUSE_MODE:-auto}
+    ports:
+      - "${HOMEAV_PORT:-8000}:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - homeav-auth-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    # Not published to the host: only reachable from the backend container.
+
+volumes:
+  homeav-auth-data:

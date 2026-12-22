@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#210710" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7F0E3" media="(prefers-color-scheme: light)">
+<link rel="icon" type="image/svg+xml" href="/assets/homeav-icon.svg">
+<link rel="icon" type="image/png" sizes="512x512" href="/assets/homeav-logo.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/assets/homeav-touch-icon.png">
+<title>HomeAV</title>
+<script>try{var t=localStorage.getItem('homeav.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/assets/style.css?v=20261026-profiles">
+</head>
+<body>
+<div id="auth" class="auth" hidden>
+  <div class="auth-wrap">
+    <div class="auth-hero">
+      <img src="/assets/homeav-logo.png" alt="HomeAV" width="120" height="120">
+      <h1>Your private media hub</h1>
+      <p>Films, series and music from your own servers.</p>
+      <div class="features" id="features"></div>
+    </div>
+    <div class="auth-card">
+      <h2 id="authTitle">Welcome back</h2>
+      <form id="authForm" autocomplete="on">
+        <input class="field" id="userInput" name="username" maxlength="64" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required placeholder="Username" aria-label="Username">
+        <input class="field" id="passInput" name="password" type="password" maxlength="128" autocomplete="current-password" required placeholder="Password" aria-label="Password">
+        <p class="help" id="authHelp" aria-live="polite">Sign in to your HomeAV account.</p>
+        <button class="btn primary full" type="submit" id="authSubmit">Sign in</button>
+      </form>
+      <p class="help" style="text-align:center;margin-top:18px" id="authSwitch">New to HomeAV? <button type="button" class="link" id="createAccountLink">Create account</button></p>
+    </div>
+  </div>
+</div>
+
+<div id="app" class="shell" hidden>
+  <aside class="sidebar">
+    <div class="brand"><img src="/assets/homeav-logo.png" alt="" width="44" height="44"><b>Home<span>AV</span></b></div>
+    <nav class="nav" id="sideNav" aria-label="Main"></nav>
+    <div class="side-user"><span class="avatar" id="avatar">H</span><div><b id="username">User</b><small id="accountLine">HomeAV account</small></div><button class="icon-btn" id="switchProfile" aria-label="Switch profile" title="Switch profile" hidden>⇄</button><button class="icon-btn" id="logout" aria-label="Sign out" title="Sign out"></button></div>
+  </aside>
+  <main id="main" tabindex="-1"></main>
+  <nav class="tabbar" id="tabBar" aria-label="Main"></nav>
+  <div id="mini" class="mini" hidden></div>
+</div>
+<div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+<script src="/assets/app.js?v=20261026-profiles" defer></script>
+</body></html>
