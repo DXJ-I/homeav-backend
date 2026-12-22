@@ -55,6 +55,8 @@ services:
 
   redis:
     image: redis:7-alpine
+    # Start as the redis user: switching to it from root needs a capability that cap_drop removes.
+    user: redis
     restart: unless-stopped
     command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
     healthcheck:
