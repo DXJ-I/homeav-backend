@@ -133,10 +133,12 @@ def test_subtitles_use_the_ticket_item(monkeypatch):
     monkeypatch.setattr(providers, 'jellyfin_item', lambda i, f=None: lookups.append(i) or _item())
     ticket = providers.native_jellyfin_playback_ticket('abc', user=U())
     paths = []
+    # A file without any lines counts as not ready yet, and the next address is tried.
+    vtt = b'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n'
     monkeypatch.setattr(providers, 'jellyfin_open',
-                        lambda path, *a, **k: paths.append(path) or Upstream(b'WEBVTT\n', 'text/vtt'))
+                        lambda path, *a, **k: paths.append(path) or Upstream(vtt, 'text/vtt'))
     out = providers.jellyfin_hls_stream(ticket.playback_token, 'abc', 'subtitles/3.vtt', Req())
-    assert out.body == b'WEBVTT\n' and paths == ['/Videos/abc/s1/Subtitles/3/0/Stream.vtt'] and lookups == ['abc']
+    assert b'00:00:01.000 --> 00:00:02.000\nHello' in out.body and paths == ['/Videos/abc/s1/Subtitles/3/0/Stream.vtt'] and lookups == ['abc']
 
 
 def test_relay_passes_the_first_bytes_on_immediately():

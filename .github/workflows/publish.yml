@@ -22,7 +22,7 @@ jobs:
           set +e
           docker run --rm homeav-tests | tee tests.log
           code=${PIPESTATUS[0]}
-          grep -E '^(FAILED|ERROR|E  )|(passed|failed|error)' tests.log | tail -9 | sed 's/^/::notice::/'
+          echo "::notice::$(grep -E '^(>|E  |FAILED|ERROR)|(passed|failed|error)' tests.log | tail -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
           exit $code
 
   publish:
