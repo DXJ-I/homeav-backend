@@ -12,7 +12,7 @@ COPY app_main.py auth.py backend_downloads.py content_policy.py download_jobs.py
 COPY static ./static
 COPY backend_tests ./backend_tests
 COPY test_ai_watch_history.py ./
-CMD ["pytest", "-q", "backend_tests", "test_ai_watch_history.py"]
+CMD ["python", "-m", "pytest", "-q", "backend_tests", "test_ai_watch_history.py"]
 
 FROM base AS runtime
 COPY requirements.txt ./

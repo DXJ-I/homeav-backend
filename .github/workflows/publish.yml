@@ -16,7 +16,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker build --target test -t homeav-tests .
-      - run: docker run --rm homeav-tests
+      - name: Run the tests
+        shell: bash
+        run: |
+          set +e
+          docker run --rm homeav-tests | tee tests.log
+          code=${PIPESTATUS[0]}
+          grep -E '^(FAILED|ERROR|E  )|(passed|failed|error)' tests.log | tail -9 | sed 's/^/::notice::/'
+          exit $code
 
   publish:
     needs: test
