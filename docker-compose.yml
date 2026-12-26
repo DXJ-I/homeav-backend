@@ -45,12 +45,15 @@ services:
       HOMEAV_AUTH_DB_PATH: /data/homeav-auth.sqlite3
       HOMEAV_DOWNLOAD_JOBS_DB: /data/download-jobs.sqlite3
       HOMEAV_DOWNLOAD_DIR: /data/downloads
+      # Empty unless you set them. Listed here so a change restarts the server with the new value.
+      HOMEAV_AUTH_SECRET: ${HOMEAV_AUTH_SECRET:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     command:
       - sh
       - -c
       - >-
-        HOMEAV_AUTH_SECRET="$$(cat /secrets/auth)" &&
-        HOMEAV_REDIS_URL="redis://:$$(cat /secrets/redis)@redis:6379/0" &&
+        HOMEAV_AUTH_SECRET="$${HOMEAV_AUTH_SECRET:-$$(cat /secrets/auth)}" &&
+        HOMEAV_REDIS_URL="redis://:$${REDIS_PASSWORD:-$$(cat /secrets/redis)}@redis:6379/0" &&
         export HOMEAV_AUTH_SECRET HOMEAV_REDIS_URL &&
         exec uvicorn app_main:app --host 0.0.0.0 --port 8000
     depends_on:
@@ -103,7 +106,9 @@ services:
     # Start as the redis user: switching to it from root needs a capability that cap_drop removes.
     user: redis
     restart: unless-stopped
-    command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /secrets/redis)\" --save '' --appendonly no"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$${REDIS_PASSWORD:-$$(cat /secrets/redis)}\" --save '' --appendonly no"]
     healthcheck:
       test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /secrets/redis)\" redis-cli ping | grep -q PONG"]
       interval: 10s
