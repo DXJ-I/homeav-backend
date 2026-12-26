@@ -87,6 +87,8 @@ def test_bad_password_and_logout(tmp_path, monkeypatch):
 
 def test_auth_rate_limit_returns_429(tmp_path, monkeypatch):
     with make_client(tmp_path, monkeypatch) as client:
+        # The windows are fixed: hold the clock so the attempts cannot straddle two of them.
+        monkeypatch.setattr("auth.time.time", lambda: 1_700_000_100.0)
         # Registration allows five attempts per username per five-minute window.
         body = {"username": "same_user", "password": "a-secure-password-123"}
         assert client.post("/api/v1/auth/register", json=body).status_code == 201
