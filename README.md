@@ -7,36 +7,40 @@ share accounts and profiles, and call the same `/api/v1` routes. Run one copy of
 
 | File | Purpose |
 | --- | --- |
-| `docker-compose.yml` | HomeAV backend (pulled image) + Redis ticket store |
-| `docker-compose.build.yml` | Optional: build the image from source, and run the tests |
-| `docker-compose.media.yml` | Optional Jellyfin, Navidrome and Seerr, the services the app browses |
+| `docker-compose.yml` | The whole deployment in one file (optional media apps included) |
 | `Dockerfile` | Multi-stage image: `runtime` (default) and `test` |
 | `app_main.py` | Container entrypoint: mounts routes and the web UI, adds `/healthz`, `/readyz` and security headers |
 | `auth.py` | Local account registration, login, JWT access tokens, refresh rotation and rate limiting |
-| `.env.example` | Settings template |
+| `.env.example` | Optional settings template |
 
 ## Before you start
 
 - Docker Engine 24+ with the Compose plugin (`docker compose version`).
 - The apps themselves are not containerised. Build the Apple TV and iPhone/iPad apps with Xcode (see each project's `README.md`).
 
-## Quick start (backend + Redis)
+## Quick start
+
+One file is all you need. Put [`docker-compose.yml`](docker-compose.yml) in an empty folder (or paste it into your
+NAS or Compose manager) and start it:
 
 ```bash
-cp .env.example .env
-# Edit .env: set HOMEAV_AUTH_SECRET and REDIS_PASSWORD to different random values
-docker compose config --quiet
+curl -fsSLO https://raw.githubusercontent.com/DXJ-I/homeav-backend/main/docker-compose.yml
 docker compose up -d
 curl --fail http://localhost:8000/healthz # {"status":"ok"}
-curl --fail http://localhost:8000/readyz  # also checks the account database and Redis
 ```
+
+There is nothing to fill in first. The login secret and Redis password are generated on the first start and kept in
+the `homeav-secrets` volume. To connect Jellyfin, Navidrome or Seerr, fill in the lines under "Your media services"
+in the compose file, or put the same names in a `.env` file next to it (see `.env.example`), then run
+`docker compose up -d` again.
 
 Redis is not published to the host. Only the backend container can reach it. User accounts and hashed refresh-token records persist in the `homeav-auth-data` Docker volume.
 
 ## Run the backend tests
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.build.yml --profile test run --rm backend-tests
+docker build --target test -t homeav-backend-tests .
+docker run --rm homeav-backend-tests
 ```
 
 ## Account registration and authentication
@@ -84,7 +88,7 @@ Access tokens carry the profile (`pid` claim) and refresh tokens remember it, so
 mkdir -p data/media data/music data/config/seerr
 sudo chown -R 1000:1000 data/config/seerr     # Seerr always runs as UID 1000
 # put films/series in data/media and music in data/music (or edit the paths in .env)
-docker compose -f docker-compose.yml -f docker-compose.media.yml up -d
+docker compose --profile media up -d
 ```
 
 | Service | URL | First-run step |
@@ -127,7 +131,7 @@ The service exposes authenticated Jellyfin, Navidrome and Seerr routes in `provi
 
 ## Troubleshooting
 
-- `Set REDIS_PASSWORD in .env`: you skipped `cp .env.example .env`.
+- A `secrets` container that shows as exited is normal: it only runs at startup.
 - `RuntimeError: HOMEAV_REDIS_URL is required in production`: the backend started without Redis settings. Run via compose, not `docker run`.
 - Seerr restart loop or permission errors: `chown -R 1000:1000 data/config/seerr`.
 - Port already in use: change `HOMEAV_PORT`, or edit the host side of the `ports:` mapping.
@@ -143,7 +147,7 @@ The steps are the same on Apple TV, iPhone and iPad. Point every device at the s
 2. In the app, enter the **HomeAV backend** address, for example `https://homeav.example.com` or `http://YOUR-SERVER-IP:8000` on a trusted local network. Do not enter the Jellyfin, Navidrome or Seerr address in the HomeAV server field.
 3. Use the in-app connection check before signing in. Create/sign in with a HomeAV account; these credentials are separate from Jellyfin/Seerr credentials.
 4. If using a reverse proxy, route `/healthz` and `/api/v1/*` to the HomeAV backend without stripping or rewriting the `/api/v1` prefix. Use HTTPS outside a trusted local network.
-5. In a NAS or Compose manager, keep `.env` in the same folder as `docker-compose.yml`. Generate it from `.env.example` and set your own secrets.
+5. In a NAS or Compose manager, paste `docker-compose.yml` as a new project and start it. No `.env` is required.
 
 A successful health check confirms the backend is reachable, not that Jellyfin, Navidrome and Seerr are configured: check `/api/v1/providers/status` (or the app's connection screen) for that.
 

@@ -1,6 +1,9 @@
-# HomeAV backend for the Apple TV and iPhone/iPad apps + Redis ticket store.
-# Run from this folder:  docker compose up -d
-# To build from source instead of pulling, see docker-compose.build.yml.
+# HomeAV backend in one file. Deploy:   docker compose up -d
+# Then enter http://YOUR-SERVER-IP:8000 in the HomeAV app and create your account.
+#
+# Nothing has to be edited. The two secrets the server needs are generated on first start and kept in a volume.
+# Connect your media services by filling in the values under "Your media services" below
+# (or put the same names in a .env file next to this one).
 
 name: homeav
 
@@ -8,44 +11,56 @@ services:
   backend:
     image: ghcr.io/dxj-i/homeav-backend:${HOMEAV_VERSION:-latest}
     restart: unless-stopped
+    ports:
+      - "${HOMEAV_PORT:-8000}:8000"
     environment:
-      HOMEAV_ENV: ${HOMEAV_ENV:-production}
-      HOMEAV_AUTH_SECRET: ${HOMEAV_AUTH_SECRET:?Set HOMEAV_AUTH_SECRET in .env}
-      HOMEAV_AUTH_DB_PATH: /data/homeav-auth.sqlite3
-      HOMEAV_ALLOW_REGISTRATION: ${HOMEAV_ALLOW_REGISTRATION:-true}
-      HOMEAV_MAX_PROFILES: ${HOMEAV_MAX_PROFILES:-6}
-      HOMEAV_DOWNLOAD_JOBS_DB: /data/download-jobs.sqlite3
-      HOMEAV_DOWNLOAD_DIR: /data/downloads
-      HOMEAV_MAX_DOWNLOAD_JOB_BYTES: ${HOMEAV_MAX_DOWNLOAD_JOB_BYTES:-53687091200}
-      HOMEAV_MAX_ACTIVE_DOWNLOAD_JOBS_PER_USER: ${HOMEAV_MAX_ACTIVE_DOWNLOAD_JOBS_PER_USER:-3}
-      HOMEAV_REDIS_URL: redis://:${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}@redis:6379/0
-      JELLYFIN_BASE_URL: ${JELLYFIN_BASE_URL:-}
+      # ---- Your media services: put values after the ":-", for example ${JELLYFIN_URL:-http://192.0.2.10:8096}
+      JELLYFIN_URL: ${JELLYFIN_URL:-}
       JELLYFIN_API_KEY: ${JELLYFIN_API_KEY:-}
-      NAVIDROME_BASE_URL: ${NAVIDROME_BASE_URL:-}
+      NAVIDROME_URL: ${NAVIDROME_URL:-}
       NAVIDROME_USERNAME: ${NAVIDROME_USERNAME:-}
       NAVIDROME_PASSWORD: ${NAVIDROME_PASSWORD:-}
-      SEERR_BASE_URL: ${SEERR_BASE_URL:-}
+      SEERR_URL: ${SEERR_URL:-}
       SEERR_API_KEY: ${SEERR_API_KEY:-}
+      # ---- Accounts: set to false once everyone in your household has one.
+      HOMEAV_ALLOW_REGISTRATION: ${HOMEAV_ALLOW_REGISTRATION:-true}
+
+      # ---- Optional settings, fine as they are.
+      JELLYFIN_BASE_URL: ${JELLYFIN_BASE_URL:-}
       JELLYFIN_USER_ID: ${JELLYFIN_USER_ID:-}
-      HOMEAV_MAX_STREAMING_BITRATE: ${HOMEAV_MAX_STREAMING_BITRATE:-120000000}
-      HOMEAV_DIRECT_PLAY: ${HOMEAV_DIRECT_PLAY:-true}
-      HOMEAV_PLAYBACK_TTL_SECONDS: ${HOMEAV_PLAYBACK_TTL_SECONDS:-21600}
-      JELLYFIN_URL: ${JELLYFIN_URL:-}
       JELLYFIN_USERNAME: ${JELLYFIN_USERNAME:-}
       JELLYFIN_PASSWORD: ${JELLYFIN_PASSWORD:-}
-      NAVIDROME_URL: ${NAVIDROME_URL:-}
-      SEERR_URL: ${SEERR_URL:-}
-      # Optional: only for calling AudioMuse-AI directly. Not needed when Navidrome is connected to it.
+      NAVIDROME_BASE_URL: ${NAVIDROME_BASE_URL:-}
+      SEERR_BASE_URL: ${SEERR_BASE_URL:-}
       AUDIOMUSE_URL: ${AUDIOMUSE_URL:-}
       AUDIOMUSE_API_TOKEN: ${AUDIOMUSE_API_TOKEN:-}
       HOMEAV_AUDIOMUSE_MODE: ${HOMEAV_AUDIOMUSE_MODE:-auto}
-    ports:
-      - "${HOMEAV_PORT:-8000}:8000"
+      HOMEAV_ENV: ${HOMEAV_ENV:-production}
+      HOMEAV_MAX_PROFILES: ${HOMEAV_MAX_PROFILES:-6}
+      HOMEAV_MAX_STREAMING_BITRATE: ${HOMEAV_MAX_STREAMING_BITRATE:-120000000}
+      HOMEAV_DIRECT_PLAY: ${HOMEAV_DIRECT_PLAY:-true}
+      HOMEAV_PLAYBACK_TTL_SECONDS: ${HOMEAV_PLAYBACK_TTL_SECONDS:-21600}
+      HOMEAV_MAX_DOWNLOAD_JOB_BYTES: ${HOMEAV_MAX_DOWNLOAD_JOB_BYTES:-53687091200}
+      HOMEAV_MAX_ACTIVE_DOWNLOAD_JOBS_PER_USER: ${HOMEAV_MAX_ACTIVE_DOWNLOAD_JOBS_PER_USER:-3}
+      HOMEAV_AUTH_DB_PATH: /data/homeav-auth.sqlite3
+      HOMEAV_DOWNLOAD_JOBS_DB: /data/download-jobs.sqlite3
+      HOMEAV_DOWNLOAD_DIR: /data/downloads
+    command:
+      - sh
+      - -c
+      - >-
+        HOMEAV_AUTH_SECRET="$$(cat /secrets/auth)" &&
+        HOMEAV_REDIS_URL="redis://:$$(cat /secrets/redis)@redis:6379/0" &&
+        export HOMEAV_AUTH_SECRET HOMEAV_REDIS_URL &&
+        exec uvicorn app_main:app --host 0.0.0.0 --port 8000
     depends_on:
+      secrets:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     volumes:
       - homeav-auth-data:/data
+      - homeav-secrets:/secrets:ro
     read_only: true
     tmpfs:
       - /tmp
@@ -53,23 +68,103 @@ services:
     security_opt:
       - no-new-privileges:true
 
+  # Runs once at each start: keeps the secrets you set, otherwise creates them the first time.
+  secrets:
+    image: redis:7-alpine
+    user: root
+    network_mode: none
+    environment:
+      HOMEAV_AUTH_SECRET: ${HOMEAV_AUTH_SECRET:-}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -eu
+        save() {
+          if [ -z "$$2" ] && [ -s "/secrets/$$1" ]; then return; fi
+          value="$$2"
+          if [ -z "$$value" ]; then value="$$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"; fi
+          printf '%s' "$$value" > "/secrets/$$1"
+          chmod 644 "/secrets/$$1"
+        }
+        save auth "$$HOMEAV_AUTH_SECRET"
+        save redis "$$REDIS_PASSWORD"
+    volumes:
+      - homeav-secrets:/secrets
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  # Short-lived playback tickets. Not published to the host: only the backend can reach it.
   redis:
     image: redis:7-alpine
     # Start as the redis user: switching to it from root needs a capability that cap_drop removes.
     user: redis
     restart: unless-stopped
-    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}", "--save", "", "--appendonly", "no"]
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$(cat /secrets/redis)\" --save '' --appendonly no"]
     healthcheck:
-      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$(cat /secrets/redis)\" redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 3s
       retries: 5
-    environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    volumes:
+      - homeav-secrets:/secrets:ro
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-    # Not published to the host: only reachable from the backend container.
+
+  # ---------------------------------------------------------------------------------------------------------
+  # Optional media apps, only started with:   docker compose --profile media up -d
+  # Then use http://jellyfin:8096, http://navidrome:4533 and http://seerr:5055 as the service addresses above.
+  # Their web pages are reachable from the server itself; set MEDIA_BIND=0.0.0.0 to open them to your network.
+  # Seerr runs as user 1000, so its folder (data/config/seerr) must be owned by 1000:1000.
+  # ---------------------------------------------------------------------------------------------------------
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    profiles: ["media"]
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-UTC}
+    ports:
+      - "${MEDIA_BIND:-127.0.0.1}:8096:8096"
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/jellyfin/config:/config
+      - ${CONFIG_DIR:-./data/config}/jellyfin/cache:/cache
+      - ${MEDIA_DIR:-./data/media}:/media:ro
+
+  navidrome:
+    image: deluan/navidrome:latest
+    profiles: ["media"]
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      TZ: ${TZ:-UTC}
+      ND_LOGLEVEL: info
+    ports:
+      - "${MEDIA_BIND:-127.0.0.1}:4533:4533"
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/navidrome:/data
+      - ${MUSIC_DIR:-./data/music}:/music:ro
+
+  seerr:
+    image: ghcr.io/seerr-team/seerr:latest
+    profiles: ["media"]
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-UTC}
+      LOG_LEVEL: info
+    ports:
+      - "${MEDIA_BIND:-127.0.0.1}:5055:5055"
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/seerr:/app/config
 
 volumes:
   homeav-auth-data:
+  homeav-secrets:

@@ -58,25 +58,43 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
-  # Starts the published image exactly as a new user would: pull with Compose, no registry login.
+  # Deploys exactly as a new user would: the one compose file, no .env, no registry login.
   try-compose:
     needs: publish
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Refuses to start without secrets
+      - name: Deploy from the compose file alone
         run: |
-          cp .env.example .env
-          ! docker compose config --quiet
-      - name: Pull and start
-        run: |
-          sed -i "s/^HOMEAV_AUTH_SECRET=$/HOMEAV_AUTH_SECRET=$(openssl rand -hex 32)/; s/^REDIS_PASSWORD=$/REDIS_PASSWORD=$(openssl rand -hex 32)/" .env
-          docker compose pull --quiet
-          docker compose up -d --wait --wait-timeout 90
+          mkdir deploy && cp docker-compose.yml deploy/ && cd deploy
+          docker compose config --quiet
+          docker compose --profile media config --quiet
+          docker compose up -d --wait --wait-timeout 120
           curl --fail --silent --show-error http://localhost:8000/healthz
           curl --fail --silent --show-error http://localhost:8000/readyz
+      - name: Accounts and sign-ins survive recreating the containers
+        working-directory: deploy
+        run: |
+          body="{\"username\":\"citest\",\"password\":\"a1$(openssl rand -hex 12)\"}"
+          curl --fail --silent --show-error -H 'Content-Type: application/json' -d "$body" \
+            http://localhost:8000/api/v1/auth/register > tokens.json
+          echo "$body" > login.json
+          docker compose up -d --force-recreate --wait --wait-timeout 120
+          curl --fail --silent --show-error -H "Authorization: Bearer $(jq -r .access_token tokens.json)" \
+            http://localhost:8000/api/v1/auth/me
+          curl --fail --silent --show-error -H 'Content-Type: application/json' -d @login.json \
+            http://localhost:8000/api/v1/auth/login > /dev/null
+      - name: Secrets set in .env take priority
+        working-directory: deploy
+        run: |
+          printf 'HOMEAV_AUTH_SECRET=%s\nREDIS_PASSWORD=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" > .env
+          docker compose up -d --wait --wait-timeout 120
+          curl --fail --silent --show-error http://localhost:8000/readyz
+          code=$(curl --silent -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(jq -r .access_token tokens.json)" http://localhost:8000/api/v1/auth/me)
+          test "$code" = 401
       - if: failure()
+        working-directory: deploy
         run: |
           docker compose ps -a
           docker compose logs
